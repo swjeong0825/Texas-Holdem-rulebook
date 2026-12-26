@@ -28,7 +28,8 @@
 <div class="controls"><label>참가 인원 <select id="entries"><option>4</option><option>5</option><option>6</option><option>7</option><option selected>8</option><option>9</option><option>10</option></select> 명</label><label>총 리바이 <select id="rebuys"><option>0</option></select> 회</label></div>
 <div class="pool" aria-live="polite"><div><small id="fees"></small><strong id="pool"></strong></div><div><small>머니인</small><strong id="paid"></strong></div></div>
 <div id="awards" aria-live="polite"></div>
-<p class="note">참가비 $5와 리바이 비용 $5를 모두 합산한다. 기본 배분 비율을 기준으로 $1 단위로 조정하며, 3위부터 마지막 입상자까지는 같은 금액을 받는다.</p>
+<p class="note">참가비와 리바이 비용은 각각 $5이며 전액을 상금으로 지급한다. 입상자 전원이 최소 $10을 받을 때까지 하위 입상자의 상금을 우선 올린다. 그다음 리바이부터는 1회당 1위와 2위에 각각 $2, 3위에 $1을 더한다. 4인 경기에서는 1위에 $3, 2위에 $2를 더한다.</p>
+<p class="note" id="threshold"></p>
 <details><summary id="more">리바이 횟수별 상금표</summary><table id="all"></table></details>
 <details open><summary>인원별 기본 상금표 · 리바이 0회</summary><table><thead><tr><th>인원</th><th>총액</th><th>1위</th><th>2위</th><th>3위</th><th>4위</th><th>5위</th></tr></thead><tbody><tr id="n4"><td>4명</td><td>$20</td><td>$15</td><td>$5</td><td>–</td><td>–</td><td>–</td></tr><tr id="n5"><td>5명</td><td>$25</td><td>$13</td><td>$7</td><td>$5</td><td>–</td><td>–</td></tr><tr id="n6"><td>6명</td><td>$30</td><td>$15</td><td>$10</td><td>$5</td><td>–</td><td>–</td></tr><tr id="n7"><td>7명</td><td>$35</td><td>$17</td><td>$8</td><td>$5</td><td>$5</td><td>–</td></tr><tr id="n8"><td>8명</td><td>$40</td><td>$20</td><td>$10</td><td>$5</td><td>$5</td><td>–</td></tr><tr id="n9"><td>9명</td><td>$45</td><td>$20</td><td>$10</td><td>$5</td><td>$5</td><td>$5</td></tr><tr id="n10"><td>10명</td><td>$50</td><td>$25</td><td>$10</td><td>$5</td><td>$5</td><td>$5</td></tr></tbody></table></details></section>
 <section class="panel"><h2><span>02</span>기본 설정 · Tournament Setup</h2>
@@ -78,30 +79,29 @@
 <table><thead><tr><th>칩 색상</th><th class="num">지급할 전체 개수</th></tr></thead><tbody><tr><td>흰색 (25)</td><td class="num" id="white">64</td></tr><tr><td>빨간색 (100)</td><td class="num" id="red">64</td></tr><tr><td>초록색 (500)</td><td class="num" id="green">48</td></tr><tr><td>파란색 (1,000)</td><td class="num" id="blue">48</td></tr><tr><td>버건디색 (5,000)</td><td class="num"><span id="rebuy-reserve">16</span> (Rebuy 예비용)</td></tr></tbody></table><p><strong>모두 Rebuy 시 최대 칩 가치:</strong> <span id="max-total" aria-live="polite">160,000</span></p><p class="note">참가 인원을 선택하면 초기 지급량과 Rebuy 예비 칩 수가 자동 계산된다. 버건디색 칩은 초기 지급량에 포함되지 않으며, 교환용 칩은 별도로 준비한다. 실제 보유한 칩 수량은 게임 전에 확인한다.</p></section>
 <div class="footer">HOME POKER TOURNAMENT · $5 ENTRY · ONE $5 REBUY · 100% PAYOUT</div>
 </main><script>
-const basePayouts={"4":[15,5],"5":[13,7,5],"6":[15,10,5],"7":[17,8,5,5],"8":[20,10,5,5],"9":[20,10,5,5,5],"10":[25,10,5,5,5]};
-const payouts={};
-for(const [key,base] of Object.entries(basePayouts)){
- const n=Number(key);
- payouts[n]=Array.from({length:n+1},(_,r)=>{
-  const total=5*(n+r);
-  // Choose the nearest whole-dollar allocation with identical awards from third place onward.
-  const target=base.map(x=>x*total/(5*n));
-  let best, error=Infinity;
-  for(let lower=base[2]||0;lower<=(base.length>2?total/base.length:0);lower++){
-   const remaining=total-lower*(base.length-2);
-   for(let second=Math.max(lower,base[1]);second<=remaining/2;second++){
-    const row=[remaining-second,second,...base.slice(2).map(()=>lower)];
-    const score=row.reduce((sum,x,i)=>sum+(x-target[i])**2,0);
-    if(score<error-1e-8){best=row;error=score}
-   }
+// Rows run from zero rebuys through the first round with a $10 minimum payout.
+const payouts = {
+  4: [[15,5], [16,9], [20,10]],
+  5: [[13,7,5], [14,9,7], [16,10,9], [18,12,10]],
+  6: [[15,10,5], [16,11,8], [18,12,10]],
+  7: [[17,8,5,5], [18,9,7,6], [19,10,9,7], [20,12,10,8], [22,13,10,10]],
+  8: [[20,10,5,5], [20,11,8,6], [21,12,10,7], [23,13,10,9], [25,15,10,10]],
+  9: [[20,10,5,5,5], [20,11,7,6,6], [20,12,9,7,7], [21,13,10,8,8], [23,14,10,9,9], [25,15,10,10,10]],
+  10: [[25,10,5,5,5], [25,11,7,6,6], [25,12,9,7,7], [26,13,10,8,8], [28,14,10,9,9], [30,15,10,10,10]]
+};
+for (const [count, rows] of Object.entries(payouts)) {
+  const increment = Number(count) === 4 ? [3,2] : [2,2,1];
+  while (rows.length <= Number(count)) {
+    const previous = rows[rows.length - 1];
+    rows.push(previous.map((amount, rank) => amount + (increment[rank] || 0)));
   }
-  return best;
- });
 }
 const byId=id=>document.getElementById(id);
 const entries=byId('entries'),rebuys=byId('rebuys');
 function renderPool(){
  const n=+entries.value,r=+rebuys.value,amounts=payouts[n][r];
+ const threshold=payouts[n].findIndex(row=>row.every(v=>v>=10));
+ byId('threshold').textContent=n+'명 경기에서는 총 리바이 '+threshold+'회부터 입상자 모두가 $10 이상을 받는다.';
  byId('fees').textContent='참가비 $'+5*n+' + 리바이 $'+5*r;
  byId('pool').textContent='총 $'+(5*n+5*r);
  byId('paid').textContent=amounts.length+'명';
